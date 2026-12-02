@@ -3,6 +3,7 @@
 import numpy as np
 from pathlib import Path
 import matplotlib.pyplot as plt
+from matplotlib.patches import Rectangle
 from sklearn.metrics import (
     ConfusionMatrixDisplay,
     PrecisionRecallDisplay,
@@ -121,7 +122,7 @@ def plot_classifier_performance(
 
     has_scores = y_proba is not None and np.unique(truth).size == 2
     n_cols = 3 if has_scores else 1
-    fig, axes = plt.subplots(1, n_cols, figsize=(5.2 * n_cols, 4.6), squeeze=False)
+    fig, axes = plt.subplots(1, n_cols, figsize=(5 * n_cols, 5), squeeze=False)
     axis = axes[0]
 
     ConfusionMatrixDisplay.from_predictions(
@@ -196,3 +197,63 @@ def plot_metric_comparison(
     fig.tight_layout()
     _save_figure(fig, save_path, dpi)
     return fig, ax
+
+
+def plot_sample_patches(
+    images: Sequence[ArrayLike],
+    labels: Sequence[ArrayLike],
+    target_class_ids: Sequence[int],
+    patch_size: int,
+    *,
+    ignore_index: int | None = 0,
+    class_names: Sequence[str] = ("not floor", "floor"),
+    seed: int = 0,
+    save_path: str | Path | None = None,
+    dpi: int = 160,
+) -> tuple[Any, Any]:
+    """One row per image: image with boxes, floor patch, not-floor patch."""
+    rng = np.random.default_rng(seed)
+    r = patch_size // 2
+    n = len(images)
+    fig, axes = plt.subplots(n, 3, figsize=(9, 3 * n), squeeze=False)
+
+    for i, (image, lab) in enumerate(zip(images, labels)):
+        image, lab = np.asarray(image), np.asarray(lab)
+        height, width = lab.shape
+        is_target = np.isin(lab, target_class_ids)
+
+        valid = np.zeros(lab.shape, dtype=bool)
+        valid[r : height - r, r : width - r] = True  # whole patch fits
+        if ignore_index is not None:
+            valid &= lab != ignore_index
+
+        axes[i, 0].imshow(image)
+        axes[i, 0].axis("off")
+
+        for k, (cls, color) in enumerate(((1, "red"), (0, "deepskyblue"))):
+            patch_ax = axes[i, 1 + k]
+            patch_ax.axis("off")
+            candidates = np.flatnonzero(valid & (is_target == bool(cls)))
+            if candidates.size == 0:
+                continue
+
+            row, col = np.unravel_index(rng.choice(candidates), lab.shape)
+            window = (slice(row - r, row + r + 1), slice(col - r, col + r + 1))
+
+            axes[i, 0].add_patch(
+                Rectangle(
+                    (col - r - 0.5, row - r - 0.5),
+                    patch_size,
+                    patch_size,
+                    fill=False,
+                    edgecolor=color,
+                    linewidth=1,
+                )
+            )
+            patch_ax.imshow(image[window], interpolation="nearest")
+            patch_ax.set_title(f"{class_names[cls]} patch", color=color)
+
+    axes[0, 0].set_title("Image")
+    fig.tight_layout()
+    _save_figure(fig, save_path, dpi)
+    return fig, axes

@@ -52,9 +52,9 @@ def create_splits(
 
 
 def get_splits_filename(
-    filename: str | Path, val_fraction: float, test_fraction: float
+    filename: str | Path, val_fraction: float, test_fraction: float, random_state: int
 ):
-    return f"{Path(filename).name}-{val_fraction}-{test_fraction}.json"
+    return f"{Path(filename).name}_{val_fraction}-{test_fraction}_{random_state}.json"
 
 
 def save_splits(
