@@ -41,49 +41,60 @@ python -m pip install -e ".[dev]"
 Generate the train, validation, and test splits:
 
 ```bash
-python scripts/split.py --config configs/datasets/nyu_depth_v2.yaml
+python scripts/split.py
 ```
 
-Splits are grouped by scene to prevent images from the same scene leaking between partitions. The default configuration uses a random seed of `42`, with 15% of scenes assigned to validation and 15% to test. The generated JSON is saved under `data/splits/`.
-Split generation does not overwrite an existing JSON file at that path; preserve or move an existing split before regenerating it.
+The splits are saved as JSON under `data/splits/`. Split settings come from `configs/dataset/nyu_depth_v2.yaml` and can be overridden, for example `python scripts/split.py dataset.split.random_state=1`.
 
-Train the desired configuration:
+Train an experiment by choosing a model and a feature set. Always pass an explicit `name`, because it names the run folder and the notebooks look runs up by it:
 
 ```bash
-# RGB features
-python scripts/train.py --config configs/experiments/pixel_logreg_rgb.yaml
+# Logistic regression on single-pixel RGB
+python scripts/train.py model=logreg features=pixel name=logreg_rgb
 
-# RGB features plus pixel position
-python scripts/train.py --config configs/experiments/pixel_logreg_rgbxy.yaml
+# Logistic regression on RGB plus pixel position
+python scripts/train.py model=logreg features=pixel features.with_position=true name=logreg_rgb_xy
+
+# Random forest on raw 15x15 patches
+python scripts/train.py model=rf features=patch name=rf_patch
+
+# MLP on patch statistics
+python scripts/train.py model=mlp features=patch_stats name=mlp_patch_stats
 ```
+
+Any value can be overridden on the command line, for example `features.params.patch_size=31` or `sampling.samples_per_image=200`. Experiment notebooks can also launch these commands from a commented cell.
+
+The decision threshold is not configured. After training, it is chosen to maximize F1 on the validation set and saved with the model.
 
 ## Configuration
 
-- [`configs/datasets/nyu_depth_v2.yaml`](configs/datasets/nyu_depth_v2.yaml) specifies the dataset filename, ignored label, random seed, and split fractions.
-- [`configs/experiments/pixel_logreg_rgb.yaml`](configs/experiments/pixel_logreg_rgb.yaml) samples every sixth pixel and uses normalized RGB values.
-- [`configs/experiments/pixel_logreg_rgbxy.yaml`](configs/experiments/pixel_logreg_rgbxy.yaml) adds normalized image coordinates to the RGB features.
-- [`configs/experiments/patch_logreg_15x15_raw.yaml`](configs/experiments/patch_logreg_15x15_raw.yaml) describes an experimental 15×15 patch setup.
+Configs are composed with [Hydra](https://hydra.cc) from groups. Their schemas live in `src/semseg/config.py`.
+
+- [`configs/config.yaml`](configs/config.yaml): root experiment config (seed, sampling, task, output flags, run directory)
+- `configs/dataset/`: dataset specification, including split fractions and seed
+- `configs/features/`: feature sets (`pixel`, `patch`, and variants with position or statistics)
+- `configs/model/`: model hyperparameters (`logreg`, `rf`, `mlp`, ...)
+- [`configs/split.yaml`](configs/split.yaml): config for `scripts/split.py`
+
+To add a model, implement or import the estimator, register it in `MODELS` in `models.py`, and add one YAML file under `configs/model/`. A feature set works the same way, using `FEATURES` in `features.py`.
 
 ## Outputs
 
-By default, the project writes:
+Each run is written to `outputs/<date>/<time>_<name>/`:
 
-- `outputs/<experiment-name>/checkpoints/model.joblib`: trained model
-- `outputs/<experiment-name>/results/validation_metrics.json`: validation metrics
-- `outputs/<experiment-name>/results/splits.json`: indices used for train, validation, and test
-- `outputs/<experiment-name>/*.yaml`: copies of the configs used for the run
-- `logs/split.log` and `logs/train.log`: command logs
+- `.hydra/config.yaml`: full composed config of the run
+- `train.log`: log of the run
+- `checkpoints/model.joblib`: the trained model and its tuned threshold
+- `results/validation_metrics.json`: validation metrics
+- `results/threshold.json`: the F1-optimal threshold
+- `results/splits.json`: indices of the train/validation/test images
+- `figures/`: plots saved by notebooks
 
-Set `OUTPUTS_DIR` before training to write run artifacts elsewhere. Data, logs, and outputs are excluded from Git. \
-The validation report includes ROC AUC, average precision, accuracy, intersection over union (IoU), and a confusion matrix.
+Metrics include ROC AUC, average precision, accuracy, precision, recall, F1, intersection over union (IoU), and a confusion matrix. They are computed on randomly sampled pixels.
 
-## Project layout
+## Notebooks
 
-- `src/semseg/data/dataset`: NYU Depth V2 loading
-- `src/semseg/data/`: label conversion, and scene-level splitting
-- `src/semseg/features/`: pixel and patch feature preparation
-- `src/semseg/models/`: segmentation model interface and model factory
-- `src/semseg/evaluation/`: binary segmentation metrics
-- `scripts/`: split and training command-line entry points
-- `notebooks/`: exploratory analysis and baseline experiments
-- `configs/`: dataset and experiment YAML files
+Notebooks load finished runs, evaluate them on the test split, and plot results. Run names are looked up by the `name` given at training time, and the latest matching run is used.
+
+- `01_eda.ipynb`: dataset exploration
+- `02_pixel_baseline.ipynb`: logistic regression on RGB and RGB + position
