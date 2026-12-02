@@ -15,6 +15,7 @@ dependencies = [
     "joblib",
     "h5py",
     "PyYAML",
+    "hydra-core>=1.4.0.dev0",
 ]
 
 [project.optional-dependencies]
