@@ -159,7 +159,7 @@ def plot_metric_comparison(
     save_path: str | Path | None = None,
     dpi: int = 160,
 ) -> tuple[Any, Any]:
-    """Create a grouped bar chart comparing named metrics across runs."""
+    """Create a grouped bar chart comparing runs across named metrics."""
     run_names = list(runs)
     available = [
         metric
@@ -178,21 +178,25 @@ def plot_metric_comparison(
             for run in run_names
         ]
     )
-    fig, ax = plt.subplots(figsize=(max(7, len(run_names) * 1.5), 4.8))
-    x = np.arange(len(run_names))
-    width = 0.8 / len(available)
-    for j, metric in enumerate(available):
+
+    fig, ax = plt.subplots(figsize=(max(7, len(available) * 1.8), 4.8))
+    x = np.arange(len(available))
+    width = 0.8 / len(run_names)
+
+    for i, run_name in enumerate(run_names):
+        offset = (i - (len(run_names) - 1) / 2) * width
         ax.bar(
-            x + (j - (len(available) - 1) / 2) * width,
-            values[:, j],
+            x + offset,
+            values[i, :],
             width,
-            label=metric,
+            label=run_name,
         )
-    ax.set_xticks(x, run_names, rotation=25, ha="right")
+
+    ax.set_xticks(x, available)
     ax.set_ylim(0, 1)
     ax.set_ylabel("Score")
     ax.set_title("Segmentation metric comparison")
-    ax.legend()
+    ax.legend(title="Model")
     ax.grid(axis="y", alpha=0.25)
     fig.tight_layout()
     _save_figure(fig, save_path, dpi)
