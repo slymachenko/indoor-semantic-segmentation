@@ -100,3 +100,9 @@ def load_run_config(run_dir: Path) -> RunConfig:
     schema = OmegaConf.structured(RunConfig)
     saved = OmegaConf.load(run_dir / ".hydra" / "config.yaml")
     return OmegaConf.to_object(OmegaConf.merge(schema, saved))
+
+
+def load_dataset_config(cfg_path: Path) -> DatasetConfig:
+    schema = OmegaConf.structured(DatasetConfig)
+    saved = OmegaConf.load(cfg_path)
+    return OmegaConf.to_object(OmegaConf.merge(schema, saved))
