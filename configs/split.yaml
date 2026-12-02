@@ -1,0 +1,9 @@
+# configs/split.yaml
+defaults:
+  - split_schema
+  - dataset: nyu_depth_v2
+  - _self_
+
+hydra:
+  run:
+    dir: outputs/${now:%Y-%m-%d}/${now:%H-%M-%S}_split

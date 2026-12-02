@@ -1,0 +1,6 @@
+name: mlp
+params:
+  hidden_layer_sizes: [64, 32]
+  batch_size: 256
+  max_iter: 30
+  early_stopping: True

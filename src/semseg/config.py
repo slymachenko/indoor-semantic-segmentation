@@ -1,8 +1,10 @@
-from dataclasses import dataclass, fields, asdict
+from dataclasses import dataclass, field, fields
+from enum import Enum
 from pathlib import Path
-import yaml
+from typing import Any
 
-from typing import Any, Optional
+from hydra.core.config_store import ConfigStore
+from omegaconf import MISSING, OmegaConf
 
 
 class Config:
@@ -19,17 +21,25 @@ class Config:
 
 @dataclass
 class SplitConfig:
-    random_state: int
-    val_fraction: float
-    test_fraction: float
+    random_state: int = MISSING
+    val_fraction: float = MISSING
+    test_fraction: float = MISSING
 
 
 @dataclass
 class DatasetConfig(Config):
-    name: str
-    filename: str
-    ignore_index: int | None
-    split: SplitConfig
+    name: str = MISSING
+    filename: str = MISSING
+    ignore_index: int | None = None
+    split: SplitConfig = field(default_factory=SplitConfig)
+
+
+# Split Config
+
+
+@dataclass
+class SplitScriptConfig:
+    dataset: DatasetConfig = field(default_factory=DatasetConfig)
 
 
 # Experiment Config
@@ -37,80 +47,56 @@ class DatasetConfig(Config):
 
 @dataclass
 class SamplingConfig:
-    strategy: str
-    stride: int
-    with_position: bool
+    samples_per_image: int = 100
+
+
+@dataclass
+class FeatureConfig:
+    name: str = MISSING
+    params: dict[str, Any] = field(default_factory=dict)
+    with_position: bool = False
 
 
 @dataclass
 class TaskConfig:
-    type: str
-    target_classes: list[str]
-    class_names: Optional[list[str]]
-    threshold: float
+    type: str = MISSING
+    target_classes: list[str] = MISSING
+    class_names: list[str] | None = None
 
 
 @dataclass
 class ModelConfig:
-    name: str
-    params: dict[str, Any]
+    name: str = MISSING
+    params: dict[str, Any] = field(default_factory=dict)
 
 
 @dataclass
 class OutputConfig:
-    save_checkpoint: bool
-    save_predictions: bool
-
-
-random_state: 42
-val_fraction: 0.15
-test_fraction: 0.15
+    save_checkpoint: bool = True
 
 
 @dataclass
-class ExperimentConfig(Config):
-    name: str
-    dataset_config_path: str | Path
-    random_state: int
-    sampling: SamplingConfig
-    task: TaskConfig
-    model: ModelConfig
-    output: OutputConfig
+class RunConfig(Config):
+    name: str = MISSING
+    random_state: int = MISSING
+    dataset: DatasetConfig = field(default_factory=DatasetConfig)
+    sampling: SamplingConfig = field(default_factory=SamplingConfig)
+    features: FeatureConfig = field(default_factory=FeatureConfig)
+    task: TaskConfig = field(default_factory=TaskConfig)
+    model: ModelConfig = field(default_factory=ModelConfig)
+    output: OutputConfig = field(default_factory=OutputConfig)
 
 
 # Functions
 
 
-def load_dataset_config(path: Path | str | None = None) -> DatasetConfig:
-    cfg_path = Path(path)
-    with open(cfg_path, "r", encoding="utf-8") as f:
-        raw = yaml.safe_load(f)
-
-    sp = raw["split"]
-
-    return DatasetConfig(
-        name=raw["name"],
-        filename=raw["filename"],
-        ignore_index=raw["ignore_index"],
-        split=SplitConfig(**sp),
-    )
+def register_configs() -> None:
+    """Register structured dataclass schemas with Hydra's ConfigStore."""
+    ConfigStore.instance().store(name="experiment_schema", node=RunConfig)
+    ConfigStore.instance().store(name="split_schema", node=SplitScriptConfig)
 
 
-def load_experiment_config(path: Path | str) -> ExperimentConfig:
-    cfg_path = Path(path)
-    with open(cfg_path, "r", encoding="utf-8") as f:
-        raw = yaml.safe_load(f)
-
-    return ExperimentConfig(
-        name=raw["name"],
-        dataset_config_path=raw["dataset_config_path"],
-        random_state=raw["random_state"],
-        sampling=SamplingConfig(**raw["sampling"]),
-        task=TaskConfig(**raw["task"]),
-        model=ModelConfig(**raw["model"]),
-        output=OutputConfig(**raw["output"]),
-    )
-
-
-def cfg2dict(config: Config) -> dict[str, Any]:
-    return asdict(config)
+def load_run_config(run_dir: Path) -> RunConfig:
+    schema = OmegaConf.structured(RunConfig)
+    saved = OmegaConf.load(run_dir / ".hydra" / "config.yaml")
+    return OmegaConf.to_object(OmegaConf.merge(schema, saved))
