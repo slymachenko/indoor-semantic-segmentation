@@ -1,0 +1,7 @@
+name: cnn
+params:
+  patch_size: ${features.params.patch_size}
+  use_position: ${features.with_position}
+  epochs: 30
+  batch_size: 256
+  patience: 5

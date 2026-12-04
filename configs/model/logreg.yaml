@@ -1,0 +1,4 @@
+name: logreg
+params:
+  class_weight: balanced
+  max_iter: 1000

@@ -1,0 +1,24 @@
+defaults:
+  - experiment_schema
+  - dataset: nyu_depth_v2
+  - model: logreg
+  - features: rgb
+  - _self_
+
+name: ${model.name}_${features.name}
+random_state: 42
+
+sampling:
+  samples_per_image: 100
+
+task:
+  type: binary
+  target_classes: [floor, floor mat, floor trim]
+  class_names: [not floor, floor]
+
+output:
+  save_checkpoint: true
+
+hydra:
+  run:
+    dir: outputs/${now:%Y-%m-%d}/${now:%H-%M-%S}_${name}
