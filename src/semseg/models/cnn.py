@@ -62,13 +62,16 @@ class PatchCNN:
             x = layers.Concatenate()([x, position])
             inputs = [patch, position]
 
-        x = layers.Dense(512, activation="relu")(x)
+        x = layers.Dense(128, activation="relu")(x)
         x = layers.Dropout(0.5)(x)
         model = keras.Model(inputs, layers.Dense(1, activation="sigmoid")(x))
         model.compile(
             optimizer="adam",
             loss="binary_crossentropy",
-            metrics=["accuracy", keras.metrics.AUC(name="auc")],
+            metrics=[
+                keras.metrics.AUC(curve="ROC", name="roc_auc"),
+                keras.metrics.AUC(curve="PR", name="pr_auc"),
+            ],
         )
         return model
 
@@ -85,7 +88,7 @@ class PatchCNN:
             class_weight=dict(enumerate(weights)),
             callbacks=[
                 keras.callbacks.EarlyStopping(
-                    monitor="val_auc",
+                    monitor="val_roc_auc",
                     mode="max",
                     patience=self.patience,
                     restore_best_weights=True,
