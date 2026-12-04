@@ -68,7 +68,13 @@ def train(cfg: RunConfig, run_dir: Path = OUTPUTS_DIR) -> Path:
         dataset.close()
 
     model = build_model(cfg.model.name, cfg.model.params, seed=cfg.random_state)
-    model.fit(X_train, y_train)
+
+    fit_kwargs = (
+        {"validation_data": (X_val, y_val)}
+        if getattr(model, "uses_validation", False)
+        else {}
+    )
+    model.fit(X_train, y_train, **fit_kwargs)
 
     y_proba = model.predict_proba(X_val)[:, 1]
     threshold = find_best_f1_threshold(y_val, y_proba)
@@ -91,6 +97,8 @@ def train(cfg: RunConfig, run_dir: Path = OUTPUTS_DIR) -> Path:
         {"train": train_idx, "validation": val_idx, "test": test_idx},
         results_dir / "splits.json",
     )
+    if hasattr(model, "history_"):
+        save_json(model.history_, results_dir / "history.json")
     logger.info("Threshold: %.4f | Metrics: %s", threshold, metrics)
     logger.info(f"Results saved to {run_dir.resolve()}")
 
