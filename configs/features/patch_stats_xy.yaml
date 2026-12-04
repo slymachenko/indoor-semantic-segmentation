@@ -1,4 +1,0 @@
-name: patch_stats
-params:
-  patch_size: 15
-with_position: true
