@@ -2,16 +2,5 @@ name: semseg
 channels:
   - conda-forge
 dependencies:
-  - ipykernel
-  - ipywidgets
-  - scikit-image
-  - matplotlib
-  - scikit-learn
-  - scipy
-  - joblib
-  - numpy
-  - h5py
-  - pyyaml
-  - pip:
-    - --no-deps
-    - -e .
+  - python=3.13
+  - pip
