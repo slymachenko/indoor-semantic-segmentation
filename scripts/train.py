@@ -10,7 +10,8 @@ from omegaconf import OmegaConf
 from semseg.data import get_splits_filename, load_splits
 from semseg.data.dataset import NYUDepthV2Dataset
 from semseg.data.sampling import build_samples
-from semseg.features import extract_features
+from semseg.features import make_featurizer
+from semseg.inference import predict_sampled_pixels
 from semseg.models import build_model
 from semseg.evaluation import evaluate_binary_segmentation, find_best_f1_threshold
 from semseg.io import save_checkpoint, save_json
@@ -42,41 +43,59 @@ def train(cfg: RunConfig, run_dir: Path = OUTPUTS_DIR) -> Path:
 
     train_idx, val_idx, test_idx = load_splits(DATA_SPLITS_DIR / splits_name)
 
-    featurize = partial(
-        extract_features,
-        name=cfg.features.name,
-        params=cfg.features.params,
-        with_position=cfg.features.with_position,
-    )
-
-    dataset = NYUDepthV2Dataset(DATA_RAW_DIR / cfg.dataset.filename)
-
-    target_ids = [dataset.get_class_id(n) for n in cfg.task.target_classes]
-    sample = partial(
-        build_samples,
-        dataset,
-        target_class_ids=target_ids,
-        featurize=featurize,
-        samples_per_image=cfg.sampling.samples_per_image,
-        ignore_index=cfg.dataset.ignore_index,
-    )
-
-    try:
-        X_train, y_train = sample(train_idx, seed=cfg.random_state)
-        X_val, y_val = sample(val_idx, seed=cfg.random_state + 1)
-    finally:
-        dataset.close()
-
+    featurize = make_featurizer(cfg.features)
     model = build_model(cfg.model.name, cfg.model.params, seed=cfg.random_state)
 
-    fit_kwargs = (
-        {"validation_data": (X_val, y_val)}
-        if getattr(model, "uses_validation", False)
-        else {}
-    )
-    model.fit(X_train, y_train, **fit_kwargs)
+    dataset = NYUDepthV2Dataset(DATA_RAW_DIR / cfg.dataset.filename)
+    try:
+        target_ids = [dataset.get_class_id(n) for n in cfg.task.target_classes]
 
-    y_proba = model.predict_proba(X_val)[:, 1]
+        if getattr(model, "uses_full_images", False):
+            from semseg.data.full_image import FullImageDataset
+
+            make_ds = partial(
+                FullImageDataset,
+                dataset,
+                target_class_ids=target_ids,
+                featurize=featurize,
+                batch_size=model.batch_size,
+                ignore_index=cfg.dataset.ignore_index,
+            )
+            model.fit(
+                make_ds(train_idx, shuffle=True, seed=cfg.random_state),
+                validation_data=make_ds(val_idx),
+            )
+            y_val, y_proba = predict_sampled_pixels(
+                model,
+                dataset,
+                val_idx,
+                target_ids,
+                featurize,
+                samples_per_image=cfg.sampling.samples_per_image,
+                seed=cfg.random_state + 1,
+                ignore_index=cfg.dataset.ignore_index,
+            )
+        else:
+            sample = partial(
+                build_samples,
+                dataset,
+                target_class_ids=target_ids,
+                featurize=featurize,
+                samples_per_image=cfg.sampling.samples_per_image,
+                ignore_index=cfg.dataset.ignore_index,
+            )
+            X_train, y_train = sample(train_idx, seed=cfg.random_state)
+            X_val, y_val = sample(val_idx, seed=cfg.random_state + 1)
+
+            fit_kwargs = (
+                {"validation_data": (X_val, y_val)}
+                if getattr(model, "uses_validation", False)
+                else {}
+            )
+            model.fit(X_train, y_train, **fit_kwargs)
+            y_proba = model.predict_proba(X_val)[:, 1]
+    finally:
+        dataset.close()
     threshold = find_best_f1_threshold(y_val, y_proba)
     y_pred = (y_proba >= threshold).astype(np.uint8)
     metrics = evaluate_binary_segmentation(y_val, y_pred, y_proba)

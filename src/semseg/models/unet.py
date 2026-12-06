@@ -19,9 +19,9 @@ class UNet:
     def __init__(
         self,
         epochs: int = 30,
-        batch_size: int = 256,
+        batch_size: int = 4,
         patience: int = 5,
-        learning_rate: float = 0.01,
+        learning_rate: float = 0.001,
         seed: int = 0,
     ):
         self.epochs = epochs
@@ -108,10 +108,12 @@ class UNet:
         return self
 
     def predict_proba(self, X):
-        probabilities = self.model.predict(
-            self._inputs(X), batch_size=self.batch_size, verbose=0
-        )
-        return probabilities[..., 0]
+        X = self._inputs(X)
+        chunks = [
+            self.model(X[i : i + self.batch_size], training=False).numpy()[..., 0]
+            for i in range(0, len(X), self.batch_size)
+        ]
+        return np.concatenate(chunks, axis=0)
 
     # Keras models don't pickle reliably, so joblib stores the weights only.
     def __getstate__(self):

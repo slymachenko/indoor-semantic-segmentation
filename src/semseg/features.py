@@ -41,26 +41,37 @@ def stats(image, rows, cols, patch_size: int):
         np.float32
     )
 
+def full_image(image, rows=None, cols=None):
+    if rows is not None or cols is not None:
+        raise ValueError("image feature operates on full images, not sampled pixels.")
+    return image.astype(np.float32) / 255.0
 
 FEATURES = {
     "rgb": rgb,
     "patch": patch,
     "patch_tensor": patch_tensor,
     "patch_stats": stats,
+    "image": full_image,
 }
 
+def _validate_rgb_image(image: NDArray) -> None:
+    if image.dtype != np.uint8 or image.ndim != 3 or image.shape[-1] != 3:
+        raise ValueError("Expected a uint8 RGB image (H, W, 3).")
 
 def extract_features(
     image: NDArray,
-    rows: NDArray,
-    cols: NDArray,
+    rows: NDArray | None = None,
+    cols: NDArray | None = None,
     *,
     name: str,
     params: dict | None = None,
     with_position: bool = False,
 ) -> NDArray[np.float32]:
-    if image.dtype != np.uint8 or image.ndim != 3 or image.shape[-1] != 3:
-        raise ValueError("Expected a uint8 RGB image (H, W, 3).")
+    _validate_rgb_image(image)
+    if name not in FEATURES:
+        raise ValueError(f"Unknown feature {name!r}. Available: {sorted(FEATURES)}")
+    if name != "image" and (rows is None or cols is None):
+        raise ValueError(f"Feature {name!r} requires pixel coordinates (rows, cols).")
 
     x = FEATURES[name](image, rows, cols, **(params or {}))
 
