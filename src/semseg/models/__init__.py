@@ -6,8 +6,12 @@ def _cnn(seed, **params):
 
     return PatchCNN(seed=seed, **params)
 
+def _unet(seed, **params):
+    from semseg.models.unet import UNet
 
-MODELS = {**CLASSICAL, "cnn": _cnn}
+    return UNet(seed=seed, **params)
+
+MODELS = {**CLASSICAL, "cnn": _cnn, "unet": _unet}
 
 
 def build_model(name: str, params: dict | None = None, *, seed: int):
