@@ -86,7 +86,12 @@ class RunConfig(Config):
     model: ModelConfig = field(default_factory=ModelConfig)
     output: OutputConfig = field(default_factory=OutputConfig)
 
-
+@dataclass
+class InferenceConfig:
+    run: str = MISSING
+    source: str = MISSING
+    threshold: float | None = None
+    resize: list[int] | None = None
 # Functions
 
 
@@ -94,6 +99,7 @@ def register_configs() -> None:
     """Register structured dataclass schemas with Hydra's ConfigStore."""
     ConfigStore.instance().store(name="experiment_schema", node=RunConfig)
     ConfigStore.instance().store(name="split_schema", node=SplitScriptConfig)
+    ConfigStore.instance().store(name="inference_schema", node=InferenceConfig)
 
 
 def load_run_config(run_dir: Path) -> RunConfig:
