@@ -5,6 +5,8 @@ import numpy as np
 from keras import layers
 from sklearn.utils.class_weight import compute_class_weight
 
+from semseg.features import PIXEL
+
 
 class PatchCNN:
     """scikit-learn-style interface: fit / predict_proba / classes_.
@@ -13,6 +15,7 @@ class PatchCNN:
     """
 
     classes_ = np.array([0, 1])
+    input_kind = PIXEL
     uses_validation = True  # train.py passes validation_data to fit()
 
     def __init__(

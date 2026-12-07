@@ -1,9 +1,14 @@
+from collections.abc import Callable
+from dataclasses import dataclass
+from functools import partial
+
 import numpy as np
 from numpy.lib.stride_tricks import sliding_window_view
 from numpy.typing import NDArray
-from functools import partial
-
 from semseg.config import FeatureConfig
+
+PIXEL = "pixel"
+IMAGE = "image"
 
 
 def _patches(image: NDArray, rows: NDArray, cols: NDArray, size: int) -> NDArray:
@@ -41,43 +46,71 @@ def stats(image, rows, cols, patch_size: int):
         np.float32
     )
 
-def full_image(image, rows=None, cols=None):
-    if rows is not None or cols is not None:
-        raise ValueError("image feature operates on full images, not sampled pixels.")
+
+def full_image(image):
     return image.astype(np.float32) / 255.0
 
+
+@dataclass(frozen=True)
+class FeatureSpec:
+    fn: Callable
+    kind: str  # PIXEL or IMAGE
+    flat: bool = True  # output is (N, D); required by with_position
+
+
 FEATURES = {
-    "rgb": rgb,
-    "patch": patch,
-    "patch_tensor": patch_tensor,
-    "patch_stats": stats,
-    "image": full_image,
+    "rgb": FeatureSpec(rgb, PIXEL),
+    "patch": FeatureSpec(patch, PIXEL),
+    "patch_tensor": FeatureSpec(patch_tensor, PIXEL, flat=False),
+    "patch_stats": FeatureSpec(stats, PIXEL),
+    "image": FeatureSpec(full_image, IMAGE, flat=False),
 }
+
+
+def _spec(name: str) -> FeatureSpec:
+    if name not in FEATURES:
+        raise ValueError(f"Unknown feature {name!r}. Available: {sorted(FEATURES)}")
+    return FEATURES[name]
+
+
+def feature_kind(name: str) -> str:
+    """Return PIXEL or IMAGE for a registered feature."""
+    return _spec(name).kind
+
+
+def validate_feature(name: str, with_position: bool = False) -> FeatureSpec:
+    """Check a feature setting before any data is loaded."""
+    spec = _spec(name)
+    if with_position and not spec.flat:
+        raise ValueError(
+            f"with_position requires flat (N, D) features, but {name!r} is not flat."
+        )
+    return spec
+
 
 def _validate_rgb_image(image: NDArray) -> None:
     if image.dtype != np.uint8 or image.ndim != 3 or image.shape[-1] != 3:
         raise ValueError("Expected a uint8 RGB image (H, W, 3).")
 
+
 def extract_features(
     image: NDArray,
-    rows: NDArray | None = None,
-    cols: NDArray | None = None,
+    rows: NDArray,
+    cols: NDArray,
     *,
     name: str,
     params: dict | None = None,
     with_position: bool = False,
 ) -> NDArray[np.float32]:
+    """Extract features for the sampled pixels (rows, cols) of an image."""
+    spec = validate_feature(name, with_position)
+    if spec.kind != PIXEL:
+        raise ValueError(f"{name!r} is an image feature; use extract_image_features.")
     _validate_rgb_image(image)
-    if name not in FEATURES:
-        raise ValueError(f"Unknown feature {name!r}. Available: {sorted(FEATURES)}")
-    if name != "image" and (rows is None or cols is None):
-        raise ValueError(f"Feature {name!r} requires pixel coordinates (rows, cols).")
 
-    x = FEATURES[name](image, rows, cols, **(params or {}))
+    x = spec.fn(image, rows, cols, **(params or {}))
 
     if with_position:
-        if x.ndim != 2:
-            raise ValueError("with_position requires flat features.")
         height, width = image.shape[:2]
         position = np.column_stack(
             (cols / max(width - 1, 1), rows / max(height - 1, 1))
@@ -87,7 +120,22 @@ def extract_features(
     return x
 
 
-def make_featurizer(cfg: FeatureConfig):
+def extract_image_features(
+    image: NDArray, *, name: str, params: dict | None = None
+) -> NDArray[np.float32]:
+    """Extract a dense (H, W, C) feature tensor from a complete image"""
+    spec = validate_feature(name)
+    if spec.kind != IMAGE:
+        raise ValueError(f"{name!r} is a pixel feature; use extract_features.")
+    _validate_rgb_image(image)
+    return spec.fn(image, **(params or {}))
+
+
+def make_featurizer(cfg: "FeatureConfig"):
+    """Return `featurize(image, rows, cols)` for pixel features, `featurize(image)` for image features"""
+    spec = validate_feature(cfg.name, cfg.with_position)
+    if spec.kind == IMAGE:
+        return partial(extract_image_features, name=cfg.name, params=cfg.params)
     return partial(
         extract_features,
         name=cfg.name,

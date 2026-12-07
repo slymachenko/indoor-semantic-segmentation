@@ -4,6 +4,8 @@ import keras
 import numpy as np
 from keras import layers
 
+from semseg.features import IMAGE
+
 
 class UNet:
     """Fully convolutional U-Net architecture for binary image segmentation.
@@ -14,7 +16,7 @@ class UNet:
 
     classes_ = np.array([0, 1])
     uses_validation = True  # train.py passes validation_data to fit()
-    uses_full_images = True
+    input_kind = IMAGE
 
     def __init__(
         self,
@@ -36,9 +38,7 @@ class UNet:
         """Validate an RGB image batch for the fully convolutional model."""
         X = np.asarray(X)
         if X.ndim != 4 or X.shape[-1] != 3:
-            raise ValueError(
-                f"Expected input shape (N, H, W, 3), got {X.shape}."
-            )
+            raise ValueError(f"Expected input shape (N, H, W, 3), got {X.shape}.")
         if X.shape[1] % 4 != 0 or X.shape[2] % 4 != 0:
             raise ValueError(
                 f"Image height and width must be divisible by 4, got {X.shape[1:3]}."
@@ -49,42 +49,58 @@ class UNet:
         keras.utils.set_random_seed(self.seed)
         input_layer = keras.Input(shape=(None, None, 3), name="input")
         # Encoder: first block
-        x = layers.Conv2D(filters=4, kernel_size=(3,3), padding='same', activation='relu')(input_layer)
+        x = layers.Conv2D(
+            filters=4, kernel_size=(3, 3), padding="same", activation="relu"
+        )(input_layer)
         x = layers.BatchNormalization()(x)
-        x = layers.SeparableConv2D(filters=8, kernel_size=(3,3), padding='same', activation='relu')(x)
+        x = layers.SeparableConv2D(
+            filters=8, kernel_size=(3, 3), padding="same", activation="relu"
+        )(x)
         x = layers.BatchNormalization()(x)
         x1 = x
         # Second block
         x = layers.MaxPooling2D(2)(x)
-        x = layers.SeparableConv2D(filters=16, kernel_size=(3,3), padding='same', activation='relu')(x)
+        x = layers.SeparableConv2D(
+            filters=16, kernel_size=(3, 3), padding="same", activation="relu"
+        )(x)
         x = layers.BatchNormalization()(x)
         x2 = x
         # Bottleneck
         x = layers.MaxPooling2D(2)(x)
-        x = layers.SeparableConv2D(filters=32, kernel_size=(3,3), padding='same', activation='relu')(x)
+        x = layers.SeparableConv2D(
+            filters=32, kernel_size=(3, 3), padding="same", activation="relu"
+        )(x)
         x = layers.BatchNormalization()(x)
-        x = layers.SeparableConv2D(filters=32, kernel_size=(3,3), padding='same', activation='relu')(x)
+        x = layers.SeparableConv2D(
+            filters=32, kernel_size=(3, 3), padding="same", activation="relu"
+        )(x)
         x = layers.BatchNormalization()(x)
         # Decoder: upsampling and concatenation
         x = layers.UpSampling2D(2)(x)
-        x = layers.Concatenate()([x,x2]) # Skip connections
-        x = layers.SeparableConv2D(filters=32, kernel_size=(3,3), padding='same', activation='relu')(x)
+        x = layers.Concatenate()([x, x2])  # Skip connections
+        x = layers.SeparableConv2D(
+            filters=32, kernel_size=(3, 3), padding="same", activation="relu"
+        )(x)
         x = layers.BatchNormalization()(x)
         x = layers.UpSampling2D(2)(x)
-        x = layers.Concatenate()([x,x1]) # Skip connections
-        x = layers.SeparableConv2D(filters=32, kernel_size=(3,3), padding='same', activation='relu')(x)
+        x = layers.Concatenate()([x, x1])  # Skip connections
+        x = layers.SeparableConv2D(
+            filters=32, kernel_size=(3, 3), padding="same", activation="relu"
+        )(x)
         x = layers.BatchNormalization()(x)
         # Head
-        x = layers.Conv2D(filters=128, kernel_size=(1,1), padding='same', activation='relu')(x)
-        x = layers.Conv2D(filters=1, kernel_size=(1,1), padding='same', activation='sigmoid')(x)
+        x = layers.Conv2D(
+            filters=128, kernel_size=(1, 1), padding="same", activation="relu"
+        )(x)
+        x = layers.Conv2D(
+            filters=1, kernel_size=(1, 1), padding="same", activation="sigmoid"
+        )(x)
 
         model = keras.Model(input_layer, x)
         model.compile(
             optimizer=keras.optimizers.Adam(learning_rate=self.learning_rate),
             loss="binary_crossentropy",
-            weighted_metrics=[
-                keras.metrics.AUC(curve="ROC", name="roc_auc")
-            ],
+            weighted_metrics=[keras.metrics.AUC(curve="ROC", name="roc_auc")],
         )
         return model
 

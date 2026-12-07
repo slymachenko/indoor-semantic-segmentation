@@ -4,11 +4,15 @@ import math
 import keras
 import numpy as np
 
-from semseg.data.preprocessing import binarize_mask
+from semseg.data.preprocessing import segmentation_targets
 
 
-class FullImageDataset(keras.utils.PyDataset):
-    """Keras PyDataset yielding (X, y, sample_weight) full-image batches."""
+class SegmentationBatches(keras.utils.PyDataset):
+    """Keras batches of dense segmentation data: (images, targets, sample_weight).
+
+    `featurize(image)` is an image feature extractor returning (H, W, C). Targets
+    and weights are (H, W, 1); weights are 0 on `ignore_index` pixels.
+    """
 
     def __init__(
         self,
@@ -47,27 +51,19 @@ class FullImageDataset(keras.utils.PyDataset):
         xs, ys, ws = [], [], []
         for index in batch_indices:
             image, labels = self.dataset.get_pair(int(index))
-            if image.shape[:2] != labels.shape:
-                raise ValueError("labels must match image height and width.")
-
             x = self.featurize(image)
-            y = binarize_mask(labels, self.target_class_ids).astype(np.float32)
-
-            w = (
-                (labels != self.ignore_index).astype(np.float32)
-                if self.ignore_index is not None
-                else np.ones(labels.shape, dtype=np.float32)
+            if x.ndim != 3 or x.shape[:2] != labels.shape:
+                raise ValueError(
+                    f"featurize must return (H, W, C) matching the mask {labels.shape}, "
+                    f"got {x.shape}."
+                )
+            y, w = segmentation_targets(
+                labels, self.target_class_ids, self.ignore_index
             )
-
             xs.append(x)
             ys.append(y)
             ws.append(w)
-
-        return (
-            np.stack(xs),
-            np.stack(ys)[..., None],
-            np.stack(ws)[..., None],
-        )
+        return np.stack(xs), np.stack(ys), np.stack(ws)
 
     def on_epoch_end(self) -> None:
         if self.shuffle:

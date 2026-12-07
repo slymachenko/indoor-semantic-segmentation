@@ -2,11 +2,13 @@ import numpy as np
 
 from semseg.data.preprocessing import binarize_mask
 from semseg.data.sampling import sample_pixels
+from semseg.features import IMAGE
+from semseg.models import input_kind
 
 
 def predict_probability_map(model, image, featurize, batch_size: int = 4096):
-    """Predict a pixel-wise probability map for an image."""
-    if getattr(model, "uses_full_images", False):
+    """Predict a pixel-wise probability map for an image"""
+    if input_kind(model) == IMAGE:
         return model.predict_proba(featurize(image)[None])[0].astype(np.float32)
 
     height, width = image.shape[:2]
@@ -31,7 +33,7 @@ def predict_sampled_pixels(
     seed: int,
     ignore_index: int | None = 0,
 ):
-    """Predict full-image probabilities and evaluate on sampled valid pixels."""
+    """Predict full-image probabilities and evaluate on sampled valid pixels"""
     rng = np.random.default_rng(seed)
     batch_size = getattr(model, "batch_size", 1)
     ys, probas = [], []
