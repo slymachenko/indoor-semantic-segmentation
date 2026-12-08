@@ -215,11 +215,11 @@ def plot_sample_patches(
     save_path: str | Path | None = None,
     dpi: int = 160,
 ) -> tuple[Any, Any]:
-    """One row per image: image with boxes, floor patch, not-floor patch."""
+    """One row per image: image with boxes, two floor and two not-floor patches"""
     rng = np.random.default_rng(seed)
     r = patch_size // 2
     n = len(images)
-    fig, axes = plt.subplots(n, 3, figsize=(9, 3 * n), squeeze=False)
+    fig, axes = plt.subplots(n, 5, figsize=(15, 3 * n), squeeze=False)
 
     for i, (image, lab) in enumerate(zip(images, labels)):
         image, lab = np.asarray(image), np.asarray(lab)
@@ -227,35 +227,50 @@ def plot_sample_patches(
         is_target = np.isin(lab, target_class_ids)
 
         valid = np.zeros(lab.shape, dtype=bool)
-        valid[r : height - r, r : width - r] = True  # whole patch fits
+        valid[r : height - r, r : width - r] = True
         if ignore_index is not None:
             valid &= lab != ignore_index
 
         axes[i, 0].imshow(image)
         axes[i, 0].axis("off")
 
-        for k, (cls, color) in enumerate(((1, "red"), (0, "deepskyblue"))):
-            patch_ax = axes[i, 1 + k]
-            patch_ax.axis("off")
+        for cls, color in ((1, "red"), (0, "deepskyblue")):
             candidates = np.flatnonzero(valid & (is_target == bool(cls)))
             if candidates.size == 0:
                 continue
 
-            row, col = np.unravel_index(rng.choice(candidates), lab.shape)
-            window = (slice(row - r, row + r + 1), slice(col - r, col + r + 1))
-
-            axes[i, 0].add_patch(
-                Rectangle(
-                    (col - r - 0.5, row - r - 0.5),
-                    patch_size,
-                    patch_size,
-                    fill=False,
-                    edgecolor=color,
-                    linewidth=1,
-                )
+            # Sample two distinct patches whenever possible
+            selected = rng.choice(
+                candidates,
+                size=min(2, candidates.size),
+                replace=False,
             )
-            patch_ax.imshow(image[window], interpolation="nearest")
-            patch_ax.set_title(f"{class_names[cls]} patch", color=color)
+
+            for j, candidate in enumerate(selected):
+                row, col = np.unravel_index(candidate, lab.shape)
+                window = (
+                    slice(row - r, row + r + 1),
+                    slice(col - r, col + r + 1),
+                )
+
+                axes[i, 0].add_patch(
+                    Rectangle(
+                        (col - r - 0.5, row - r - 0.5),
+                        patch_size,
+                        patch_size,
+                        fill=False,
+                        edgecolor=color,
+                        linewidth=1,
+                    )
+                )
+
+                patch_ax = axes[i, 1 + cls * 2 + j]
+                patch_ax.imshow(image[window], interpolation="nearest")
+                patch_ax.axis("off")
+                patch_ax.set_title(f"{class_names[cls]} patch {j + 1}", color=color)
+
+        for ax in axes[i, 1:]:
+            ax.axis("off")
 
     axes[0, 0].set_title("Image")
     fig.tight_layout()
