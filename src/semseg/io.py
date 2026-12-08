@@ -1,6 +1,12 @@
+from dataclasses import dataclass, field
 from pathlib import Path
 import joblib
 import json
+
+from semseg.paths import find_latest_run_path
+from semseg.config import load_run_config
+from semseg.data import load_splits
+from semseg.features import make_featurizer
 
 from typing import Any
 
@@ -56,3 +62,48 @@ def save_json(data: Any, path: str | Path) -> Path:
 def load_json(path: str | Path) -> Any:
     with Path(path).open("r", encoding="utf-8") as file:
         return json.load(file)
+
+
+# Run loading
+
+
+@dataclass
+class Run:
+    model_key: str
+    feature_key: str
+    dir: Path
+    cfg: Any
+    model: Any
+    threshold: float
+    featurize: Any
+    val_metrics: dict
+    test_idx: list
+    test_metrics: dict = field(default_factory=dict)
+    test_data: dict = field(default_factory=dict)
+
+    @property
+    def name(self) -> str:
+        return f"{self.model_key}_{self.feature_key}"
+
+
+def load_run(model_key: str, feature_key: str, size: int | None = None) -> Run:
+    run_name = (
+        f"{model_key}_{feature_key}_{str(size)}"
+        if size is not None
+        else f"{model_key}_{feature_key}"
+    )
+    run_dir = find_latest_run_path(run_name)
+    cfg = load_run_config(run_dir)
+    checkpoint = load_checkpoint(run_dir / "checkpoints" / "model.joblib")
+    _, _, test_idx = load_splits(run_dir / "results" / "splits.json")
+    return Run(
+        model_key,
+        feature_key,
+        run_dir,
+        cfg,
+        checkpoint["model"],
+        checkpoint["threshold"],
+        make_featurizer(cfg.features),
+        load_json(run_dir / "results" / "validation_metrics.json"),
+        list(test_idx),
+    )

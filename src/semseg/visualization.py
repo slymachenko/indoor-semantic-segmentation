@@ -263,7 +263,13 @@ def plot_sample_patches(
     return fig, axes
 
 
-def plot_training_history(history, figsize=(15, 4)):
+def plot_training_history(
+    history: dict[str, Sequence[float]],
+    figsize: tuple[float, float] = (15, 4),
+    *,
+    save_path: str | Path | None = None,
+    dpi: int = 160,
+) -> tuple[Any, Any]:
     """Plot training and validation loss, ROC AUC, and PR AUC."""
 
     metrics = [
@@ -293,4 +299,5 @@ def plot_training_history(history, figsize=(15, 4)):
         ax.legend()
 
     fig.tight_layout()
+    _save_figure(fig, save_path, dpi)
     return fig, axes
