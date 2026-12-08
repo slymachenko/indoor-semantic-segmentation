@@ -98,3 +98,11 @@ Notebooks load finished runs, evaluate them on the test split, and plot results.
 
 - `01_eda.ipynb`: dataset exploration
 - `02_pixel_baseline.ipynb`: logistic regression on RGB and RGB + position
+
+## Feature kinds
+
+Every feature is either a `pixel` feature (computed for sampled pixels, shape `(N, D)`) or an `image` feature (a dense `(H, W, C)` tensor). Every model declares which kind it takes (`input_kind`, default `pixel`), and `scripts/train.py` stops before loading data if the two do not match, or if `features.with_position` is set for a feature that is not flat.
+
+## Data augmentation
+
+Training data can be doubled with horizontal mirroring: `python scripts/train.py ... augmentation.hflip=true`. Only the training split is augmented, validation and test data are never flipped. For sampled-pixel models every training image contributes `samples_per_image` pixels from the original and the same number from its mirrored copy. For full-image models every image is served twice per epoch (so an epoch has twice as many steps).

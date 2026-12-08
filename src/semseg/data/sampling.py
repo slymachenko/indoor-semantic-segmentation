@@ -2,6 +2,7 @@ from collections.abc import Callable, Sequence
 
 import numpy as np
 
+from semseg.data.augmentation import hflip as hflip_pair
 from semseg.data.preprocessing import binarize_mask
 
 
@@ -23,6 +24,7 @@ def build_samples(
     samples_per_image: int,
     seed: int,
     ignore_index: int | None = 0,
+    hflip: bool = False,
 ):
     if samples_per_image < 1:
         raise ValueError("samples_per_image must be positive.")
@@ -35,12 +37,19 @@ def build_samples(
         if image.shape[:2] != labels.shape:
             raise ValueError("labels must match image height and width.")
 
-        rows, cols = sample_pixels(labels, samples_per_image, rng, ignore_index)
-        if len(rows) == 0:
-            continue
+        views = [(image, labels)]
+        if hflip:  # mirrored copy, sampled independently of the original
+            views.append(hflip_pair(image, labels))
 
-        x_parts.append(featurize(image, rows, cols))
-        y_parts.append(binarize_mask(labels[rows, cols], target_class_ids))
+        for view_image, view_labels in views:
+            rows, cols = sample_pixels(
+                view_labels, samples_per_image, rng, ignore_index
+            )
+            if len(rows) == 0:
+                continue
+
+            x_parts.append(featurize(view_image, rows, cols))
+            y_parts.append(binarize_mask(view_labels[rows, cols], target_class_ids))
 
     if not x_parts:
         raise ValueError("No valid labeled pixels found.")

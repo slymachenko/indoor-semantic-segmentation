@@ -22,20 +22,22 @@ class UNet:
         self,
         epochs: int = 30,
         batch_size: int = 4,
-        patience: int = 5,
+        patience: int = 10,
         learning_rate: float = 0.001,
+        lr_patience: float = 4,
         seed: int = 0,
     ):
         self.epochs = epochs
         self.batch_size = batch_size
         self.patience = patience
         self.learning_rate = learning_rate
+        self.lr_patience = lr_patience
         self.seed = seed
         self.model = None
         self.history_ = {}
 
     def _inputs(self, X):
-        """Validate an RGB image batch for the fully convolutional model."""
+        """Validate an RGB image batch for the fully convolutional model"""
         X = np.asarray(X)
         if X.ndim != 4 or X.shape[-1] != 3:
             raise ValueError(f"Expected input shape (N, H, W, 3), got {X.shape}.")
@@ -100,7 +102,10 @@ class UNet:
         model.compile(
             optimizer=keras.optimizers.Adam(learning_rate=self.learning_rate),
             loss="binary_crossentropy",
-            weighted_metrics=[keras.metrics.AUC(curve="ROC", name="roc_auc")],
+            weighted_metrics=[
+                keras.metrics.AUC(curve="ROC", name="roc_auc"),
+                keras.metrics.AUC(curve="PR", name="pr_auc"),
+            ],
         )
         return model
 
@@ -111,12 +116,19 @@ class UNet:
             validation_data=validation_data,
             epochs=self.epochs,
             callbacks=[
+                keras.callbacks.ReduceLROnPlateau(
+                    monitor="val_pr_auc",
+                    mode="max",
+                    factor=0.5,
+                    patience=self.lr_patience,
+                    min_lr=1e-6,
+                ),
                 keras.callbacks.EarlyStopping(
-                    monitor="val_roc_auc",
+                    monitor="val_pr_auc",
                     mode="max",
                     patience=self.patience,
                     restore_best_weights=True,
-                )
+                ),
             ],
             verbose=2,
         )

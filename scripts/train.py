@@ -41,7 +41,9 @@ def fit_pixel_model(model, dataset, train_idx, val_idx, featurize, target_ids, c
         samples_per_image=cfg.sampling.samples_per_image,
         ignore_index=cfg.dataset.ignore_index,
     )
-    X_train, y_train = sample(train_idx, seed=cfg.random_state)
+    X_train, y_train = sample(
+        train_idx, seed=cfg.random_state, hflip=cfg.augmentation.hflip
+    )
     X_val, y_val = sample(val_idx, seed=cfg.random_state + 1)
 
     fit_kwargs = (
@@ -66,7 +68,12 @@ def fit_image_model(model, dataset, train_idx, val_idx, featurize, target_ids, c
         ignore_index=cfg.dataset.ignore_index,
     )
     model.fit(
-        batches(train_idx, shuffle=True, seed=cfg.random_state),
+        batches(
+            train_idx,
+            shuffle=True,
+            seed=cfg.random_state,
+            hflip=cfg.augmentation.hflip,
+        ),
         validation_data=batches(val_idx),
     )
     return predict_sampled_pixels(

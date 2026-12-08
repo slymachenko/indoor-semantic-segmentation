@@ -2,5 +2,6 @@ name: unet
 params:
   epochs: 100
   batch_size: 4
-  patience: 8
-  learning_rate: 0.01
+  patience: 10
+  learning_rate: 0.001
+  lr_patience: 4
