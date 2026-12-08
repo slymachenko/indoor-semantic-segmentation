@@ -22,6 +22,8 @@ class PatchCNN:
         epochs: int = 30,
         batch_size: int = 256,
         patience: int = 5,
+        learning_rate: float = 0.001,
+        lr_patience: float = 4,
         seed: int = 0,
     ):
         self.patch_size = patch_size
@@ -29,6 +31,8 @@ class PatchCNN:
         self.epochs = epochs
         self.batch_size = batch_size
         self.patience = patience
+        self.learning_rate = learning_rate
+        self.lr_patience = lr_patience
         self.seed = seed
         self.model = None
         self.history_ = {}
@@ -66,7 +70,7 @@ class PatchCNN:
         x = layers.Dropout(0.5)(x)
         model = keras.Model(inputs, layers.Dense(1, activation="sigmoid")(x))
         model.compile(
-            optimizer="adam",
+            optimizer=keras.optimizers.Adam(learning_rate=self.learning_rate),
             loss="binary_crossentropy",
             metrics=[
                 keras.metrics.AUC(curve="ROC", name="roc_auc"),
@@ -87,12 +91,19 @@ class PatchCNN:
             batch_size=self.batch_size,
             class_weight=dict(enumerate(weights)),
             callbacks=[
+                keras.callbacks.ReduceLROnPlateau(
+                    monitor="val_pr_auc",
+                    mode="max",
+                    factor=0.5,
+                    patience=self.lr_patience,
+                    min_lr=1e-6,
+                ),
                 keras.callbacks.EarlyStopping(
-                    monitor="val_roc_auc",
+                    monitor="val_pr_auc",
                     mode="max",
                     patience=self.patience,
                     restore_best_weights=True,
-                )
+                ),
             ],
             verbose=2,
         )
