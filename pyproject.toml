@@ -18,11 +18,12 @@ dependencies = [
     "PyYAML",
     "hydra-core>=1.4.0.dev0",
     "keras",
-    "tensorflow[and-cuda]",
+    "tensorflow[and-cuda]; sys_platform == 'linux'",
+    "tensorflow; sys_platform != 'linux'",
 ]
 
 [project.optional-dependencies]
-dev = ["ipykernel", "ipywidgets"]
+dev = ["ipykernel", "ipywidgets", "opencv-python", "tqdm", "imageio-ffmpeg"]
 
 [tool.setuptools.packages.find]
 where = ["src"]
