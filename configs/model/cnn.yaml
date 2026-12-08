@@ -5,3 +5,5 @@ params:
   epochs: 30
   batch_size: 256
   patience: 5
+  learning_rate: 0.001
+  lr_patience: 4
