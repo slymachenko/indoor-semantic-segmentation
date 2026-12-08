@@ -261,3 +261,36 @@ def plot_sample_patches(
     fig.tight_layout()
     _save_figure(fig, save_path, dpi)
     return fig, axes
+
+
+def plot_training_history(history, figsize=(15, 4)):
+    """Plot training and validation loss, ROC AUC, and PR AUC."""
+
+    metrics = [
+        ("loss", "val_loss", "Binary Crossentropy Loss", "Loss"),
+        ("roc_auc", "val_roc_auc", "ROC AUC", "AUC"),
+        ("pr_auc", "val_pr_auc", "PR AUC", "AUC"),
+    ]
+
+    fig, axes = plt.subplots(1, 3, figsize=figsize)
+
+    for ax, (train_key, val_key, title, ylabel) in zip(axes, metrics):
+        # Training metric
+        if train_key in history:
+            epochs = range(1, len(history[train_key]) + 1)
+            ax.plot(
+                epochs, history[train_key], label=f"Train {title.replace(' Loss', '')}"
+            )
+
+        # Validation metric
+        if val_key in history:
+            epochs = range(1, len(history[val_key]) + 1)
+            ax.plot(epochs, history[val_key], label=f"Val {title.replace(' Loss', '')}")
+
+        ax.set_title(title)
+        ax.set_xlabel("Epoch")
+        ax.set_ylabel(ylabel)
+        ax.legend()
+
+    fig.tight_layout()
+    return fig, axes

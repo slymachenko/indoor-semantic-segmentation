@@ -10,8 +10,9 @@ from omegaconf import OmegaConf
 from semseg.data import get_splits_filename, load_splits
 from semseg.data.dataset import NYUDepthV2Dataset
 from semseg.data.sampling import build_samples
-from semseg.features import extract_features
-from semseg.models import build_model
+from semseg.features import IMAGE, make_featurizer
+from semseg.inference import predict_sampled_pixels
+from semseg.models import build_model, check_compatible, input_kind
 from semseg.evaluation import evaluate_binary_segmentation, find_best_f1_threshold
 from semseg.io import save_checkpoint, save_json
 from semseg.config import (
@@ -30,28 +31,8 @@ logger = logging.getLogger(__name__)
 register_configs()
 
 
-def train(cfg: RunConfig, run_dir: Path = OUTPUTS_DIR) -> Path:
-    logger.info(f"Running experiment: {cfg.name}")
-
-    splits_name = get_splits_filename(
-        filename=cfg.dataset.filename,
-        val_fraction=cfg.dataset.split.val_fraction,
-        test_fraction=cfg.dataset.split.test_fraction,
-        random_state=cfg.dataset.split.random_state,
-    )
-
-    train_idx, val_idx, test_idx = load_splits(DATA_SPLITS_DIR / splits_name)
-
-    featurize = partial(
-        extract_features,
-        name=cfg.features.name,
-        params=cfg.features.params,
-        with_position=cfg.features.with_position,
-    )
-
-    dataset = NYUDepthV2Dataset(DATA_RAW_DIR / cfg.dataset.filename)
-
-    target_ids = [dataset.get_class_id(n) for n in cfg.task.target_classes]
+def fit_pixel_model(model, dataset, train_idx, val_idx, featurize, target_ids, cfg):
+    """Fit on sampled pixels; return validation labels and probabilities."""
     sample = partial(
         build_samples,
         dataset,
@@ -60,14 +41,10 @@ def train(cfg: RunConfig, run_dir: Path = OUTPUTS_DIR) -> Path:
         samples_per_image=cfg.sampling.samples_per_image,
         ignore_index=cfg.dataset.ignore_index,
     )
-
-    try:
-        X_train, y_train = sample(train_idx, seed=cfg.random_state)
-        X_val, y_val = sample(val_idx, seed=cfg.random_state + 1)
-    finally:
-        dataset.close()
-
-    model = build_model(cfg.model.name, cfg.model.params, seed=cfg.random_state)
+    X_train, y_train = sample(
+        train_idx, seed=cfg.random_state, hflip=cfg.augmentation.hflip
+    )
+    X_val, y_val = sample(val_idx, seed=cfg.random_state + 1)
 
     fit_kwargs = (
         {"validation_data": (X_val, y_val)}
@@ -75,8 +52,68 @@ def train(cfg: RunConfig, run_dir: Path = OUTPUTS_DIR) -> Path:
         else {}
     )
     model.fit(X_train, y_train, **fit_kwargs)
+    return y_val, model.predict_proba(X_val)[:, 1]
 
-    y_proba = model.predict_proba(X_val)[:, 1]
+
+def fit_image_model(model, dataset, train_idx, val_idx, featurize, target_ids, cfg):
+    """Fit on complete images; return validation labels and probabilities of sampled pixels."""
+    from semseg.data.batches import SegmentationBatches
+
+    batches = partial(
+        SegmentationBatches,
+        dataset,
+        target_class_ids=target_ids,
+        featurize=featurize,
+        batch_size=model.batch_size,
+        ignore_index=cfg.dataset.ignore_index,
+    )
+    model.fit(
+        batches(
+            train_idx,
+            shuffle=True,
+            seed=cfg.random_state,
+            hflip=cfg.augmentation.hflip,
+        ),
+        validation_data=batches(val_idx),
+    )
+    return predict_sampled_pixels(
+        model,
+        dataset,
+        val_idx,
+        target_ids,
+        featurize,
+        samples_per_image=cfg.sampling.samples_per_image,
+        seed=cfg.random_state + 1,
+        ignore_index=cfg.dataset.ignore_index,
+    )
+
+
+def train(cfg: RunConfig, run_dir: Path = OUTPUTS_DIR) -> Path:
+    logger.info(f"Running experiment: {cfg.name}")
+
+    # Fail fast, before any data is loaded.
+    featurize = make_featurizer(cfg.features)
+    model = build_model(cfg.model.name, cfg.model.params, seed=cfg.random_state)
+    check_compatible(model, cfg.features.name)
+
+    splits_name = get_splits_filename(
+        filename=cfg.dataset.filename,
+        val_fraction=cfg.dataset.split.val_fraction,
+        test_fraction=cfg.dataset.split.test_fraction,
+        random_state=cfg.dataset.split.random_state,
+    )
+    train_idx, val_idx, test_idx = load_splits(DATA_SPLITS_DIR / splits_name)
+
+    fit = fit_image_model if input_kind(model) == IMAGE else fit_pixel_model
+
+    dataset = NYUDepthV2Dataset(DATA_RAW_DIR / cfg.dataset.filename)
+    try:
+        target_ids = [dataset.get_class_id(n) for n in cfg.task.target_classes]
+        y_val, y_proba = fit(
+            model, dataset, train_idx, val_idx, featurize, target_ids, cfg
+        )
+    finally:
+        dataset.close()
     threshold = find_best_f1_threshold(y_val, y_proba)
     y_pred = (y_proba >= threshold).astype(np.uint8)
     metrics = evaluate_binary_segmentation(y_val, y_pred, y_proba)

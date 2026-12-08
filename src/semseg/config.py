@@ -51,6 +51,11 @@ class SamplingConfig:
 
 
 @dataclass
+class AugmentationConfig:
+    hflip: bool = False  # training data only
+
+
+@dataclass
 class FeatureConfig:
     name: str = MISSING
     params: dict[str, Any] = field(default_factory=dict)
@@ -81,6 +86,7 @@ class RunConfig(Config):
     random_state: int = MISSING
     dataset: DatasetConfig = field(default_factory=DatasetConfig)
     sampling: SamplingConfig = field(default_factory=SamplingConfig)
+    augmentation: AugmentationConfig = field(default_factory=AugmentationConfig)
     features: FeatureConfig = field(default_factory=FeatureConfig)
     task: TaskConfig = field(default_factory=TaskConfig)
     model: ModelConfig = field(default_factory=ModelConfig)

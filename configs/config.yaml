@@ -11,6 +11,9 @@ random_state: 42
 sampling:
   samples_per_image: 100
 
+augmentation:
+  hflip: false
+
 task:
   type: binary
   target_classes: [floor, floor mat, floor trim]
