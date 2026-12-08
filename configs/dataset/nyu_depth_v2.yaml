@@ -4,5 +4,5 @@ ignore_index: 0
 
 split:
   random_state: 42
-  val_fraction: 0.1
-  test_fraction: 0.1
+  val_fraction: 0.15
+  test_fraction: 0.15
